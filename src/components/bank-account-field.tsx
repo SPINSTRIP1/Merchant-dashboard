@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useNgnBanks, useResolveKycBankAccount, type KycBankDetails } from "@/hooks/use-kyc";
 import { useResolveTableAccount } from "@/hooks/use-menu-tables";
+import { useResolveEventPayoutAccount } from "@/hooks/use-event-payout-account";
 import { cn } from "@/lib/utils";
 
 export const EMPTY_BANK: KycBankDetails = { bankCode: "", accountNumber: "", accountName: "" };
@@ -14,7 +15,8 @@ export const EMPTY_BANK: KycBankDetails = { bankCode: "", accountNumber: "", acc
 /**
  * Bank + account number with a live name check. `accountName` in `value` is only filled once the
  * account resolves, so `!!value.accountName` means "verified". `resolveWith` picks the service that
- * checks it: KYC (`POST /kyc/bank-account/resolve`) or a table (`POST /menu/tables/accounts/resolve`).
+ * checks it: KYC (`POST /kyc/bank-account/resolve`), a table (`POST /menu/tables/accounts/resolve`) or an
+ * event's ticket payout (`POST /events/payout-accounts/resolve`).
  */
 export default function BankAccountField({
   value,
@@ -25,7 +27,7 @@ export default function BankAccountField({
 }: {
   value: KycBankDetails;
   onChange: (value: KycBankDetails) => void;
-  resolveWith: "kyc" | "table";
+  resolveWith: "kyc" | "table" | "event";
   label?: string;
   idPrefix?: string;
 }) {
@@ -38,7 +40,8 @@ export default function BankAccountField({
   const lookup = { bankCode: value.bankCode, accountNumber: value.accountNumber };
   const kyc = useResolveKycBankAccount(resolveWith === "kyc" ? lookup : {});
   const table = useResolveTableAccount(resolveWith === "table" ? lookup : {});
-  const { accountName, isResolving, error } = resolveWith === "kyc" ? kyc : table;
+  const event = useResolveEventPayoutAccount(resolveWith === "event" ? lookup : {});
+  const { accountName, isResolving, error } = { kyc, table, event }[resolveWith];
   const ready = !!value.bankCode && /^\d{10}$/.test(value.accountNumber);
 
   // Keep the parent's accountName in step with the latest lookup.

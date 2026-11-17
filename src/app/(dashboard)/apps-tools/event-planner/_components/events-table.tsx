@@ -127,6 +127,7 @@ export default function EventsTable() {
       endTime: extractTimeFromDateTime(event.endDate),
       state: event.state,
       timezone: event.timezone,
+      payoutAccounts: event.payoutAccounts ?? [],
     });
     setAction("edit");
   };

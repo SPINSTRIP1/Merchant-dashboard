@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { CalendarDays, CalendarRange, Clock, Download, Landmark, Wallet } from "lucide-react";
 import DateRangeControl from "@/components/date-range-control";
+import Loader from "@/components/loader";
 import EmptyState from "@/components/empty-state";
 import PageHeader from "@/components/page-header";
 import PaginationButton from "@/components/pagination-button";
@@ -14,7 +16,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDebounce } from "@/hooks/use-debounce";
-import { useSettlementAnalytics, useSettlements, type SettlementPeriod } from "@/hooks/use-settlements";
+import {
+  useSettlementAnalytics,
+  useSettlements,
+  type SettlementPayoutStatus,
+  type SettlementPeriod,
+  type SettlementSource,
+} from "@/hooks/use-settlements";
 import { cn } from "@/lib/utils";
 import { exportCsv, fmtDate, fmtDateTime, formatNaira, rangeFor, type DateRange } from "@/utils";
 
@@ -27,15 +35,51 @@ const PERIOD_CARDS: { key: SettlementPeriod; label: string; icon: React.ReactNod
   { key: "lastMonth", label: "Last month", icon: <Wallet /> },
 ];
 
-export default function SettlementPage() {
+const SOURCES: { value: SettlementSource; label: string; subtitle: string; empty: string }[] = [
+  {
+    value: "menu",
+    label: "Restaurant",
+    subtitle: "Restaurant orders settle as soon as the guest's payment is confirmed.",
+    empty: "Restaurant orders appear here once the guest's payment is confirmed.",
+  },
+  {
+    value: "events",
+    label: "Events",
+    subtitle: "Paid ticket registrations, and whether each payout reached your bank.",
+    empty: "Paid ticket registrations appear here once the guest's payment completes.",
+  },
+];
+
+const PAYOUT_FILTERS: { value: SettlementPayoutStatus | null; label: string }[] = [
+  { value: null, label: "All payouts" },
+  { value: "SETTLED", label: "Paid out" },
+  { value: "FAILED", label: "Payout failed" },
+  { value: "NOT_APPLICABLE", label: "No bank payout" },
+];
+
+const PAYOUT_LABELS: Record<string, string> = {
+  SETTLED: "Paid out",
+  FAILED: "Payout failed",
+  NOT_APPLICABLE: "No bank payout",
+};
+
+function SettlementContent() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const source: SettlementSource = searchParams.get("source") === "events" ? "events" : "menu";
+  const sourceInfo = SOURCES.find((s) => s.value === source)!;
+  const [payoutStatus, setPayoutStatus] = useState<SettlementPayoutStatus | null>(null);
   // null = all time.
   const [range, setRange] = useState<DateRange | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebounce(search, 400);
 
-  const { periods, days, isLoading: analyticsLoading } = useSettlementAnalytics({ dailyDays: 7 });
+  const { periods, days, isLoading: analyticsLoading } = useSettlementAnalytics({ source, dailyDays: 7 });
   const { settlements, summary, total, lastPage, isLoading } = useSettlements({
+    source,
+    payoutStatus,
     page,
     limit: PAGE_SIZE,
     from: range?.from,
@@ -43,26 +87,75 @@ export default function SettlementPage() {
     search: debouncedSearch,
   });
 
-  const filtersActive = !!range || !!debouncedSearch.trim();
+  const isEvents = source === "events";
+  const filtersActive = !!range || !!debouncedSearch.trim() || (isEvents && !!payoutStatus);
+
+  const setSource = (next: SettlementSource) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "menu") params.delete("source");
+    else params.set("source", next);
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    setPage(1);
+    setPayoutStatus(null);
+  };
 
   const handleExport = () =>
     exportCsv(
-      `settlements-page-${page}.csv`,
-      ["Reference", "Type", "Item", "Customer", "Amount (NGN)", "Settled On", "Status"],
-      settlements.map((row) => [row.reference, row.type, row.item, row.customer, row.amount, fmtDateTime(row.settledOn), row.status]),
+      `${source}-settlements-page-${page}.csv`,
+      [
+        "Reference",
+        "Type",
+        isEvents ? "Event" : "Item",
+        "Customer",
+        "Amount (NGN)",
+        "Settled On",
+        "Status",
+        ...(isEvents ? ["Bank payout"] : []),
+      ],
+      settlements.map((row) => [
+        row.reference,
+        row.type,
+        row.item,
+        row.customer,
+        row.amount,
+        fmtDateTime(row.settledOn),
+        row.status,
+        ...(isEvents ? [PAYOUT_LABELS[row.payoutStatus ?? ""] ?? row.payoutStatus ?? ""] : []),
+      ]),
     );
 
   return (
     <>
       <PageHeader
         title="Settlement"
-        subtitle="Restaurant orders settle as soon as the guest's payment is confirmed."
+        subtitle={sourceInfo.subtitle}
         actions={
           <Button variant="outline" onClick={handleExport} disabled={!settlements.length}>
             <Download /> Export
           </Button>
         }
       />
+
+      <div role="tablist" aria-label="Settlement source" className="mb-4 inline-flex gap-1 rounded-full bg-muted/70 p-1">
+        {SOURCES.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={source === option.value}
+            onClick={() => setSource(option.value)}
+            className={cn(
+              "min-h-[38px] rounded-full px-4 text-sm font-semibold transition-colors",
+              source === option.value
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {PERIOD_CARDS.map(({ key, label, icon }, i) =>
@@ -105,7 +198,8 @@ export default function SettlementPage() {
                 <p className="text-xs font-medium text-muted-foreground">{fmtDate(`${day.date}T00:00:00`)}</p>
                 <p className="mt-1 font-display text-xl font-bold text-primary">{formatNaira(day.totalAmount)}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {day.count} order{day.count === 1 ? "" : "s"}
+                  {day.count} {isEvents ? "registration" : "order"}
+                  {day.count === 1 ? "" : "s"}
                 </p>
               </motion.button>
             ))}
@@ -135,8 +229,30 @@ export default function SettlementPage() {
           }}
           className={cn(!range && "opacity-70")}
         />
+        {isEvents && (
+          <div className="no-scrollbar flex max-w-full gap-1 overflow-x-auto">
+            {PAYOUT_FILTERS.map((filter) => (
+              <button
+                key={filter.label}
+                type="button"
+                onClick={() => {
+                  setPayoutStatus(filter.value);
+                  setPage(1);
+                }}
+                className={cn(
+                  "min-h-[44px] shrink-0 rounded-full border px-4 text-xs font-semibold transition-colors",
+                  payoutStatus === filter.value
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        )}
         <SearchBar
-          placeholder="Search reference, customer, item…"
+          placeholder={isEvents ? "Search guest, email, event…" : "Search reference, customer, item…"}
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -159,15 +275,16 @@ export default function SettlementPage() {
         ) : settlements.length ? (
           <>
             <div className="overflow-x-auto">
-              <Table className="min-w-[760px]">
+              <Table className={isEvents ? "min-w-[900px]" : "min-w-[760px]"}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Reference</TableHead>
-                    <TableHead>Item</TableHead>
+                    <TableHead>{isEvents ? "Event" : "Item"}</TableHead>
                     <TableHead>Customer</TableHead>
                     <TableHead>Amount</TableHead>
                     <TableHead>Settled on</TableHead>
                     <TableHead>Status</TableHead>
+                    {isEvents && <TableHead>Bank payout</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -181,6 +298,18 @@ export default function SettlementPage() {
                       <TableCell>
                         <StatusPill status={row.status} />
                       </TableCell>
+                      {isEvents && (
+                        <TableCell>
+                          {row.payoutStatus ? (
+                            <StatusPill
+                              status={row.payoutStatus === "NOT_APPLICABLE" ? "draft" : row.payoutStatus}
+                              label={PAYOUT_LABELS[row.payoutStatus] ?? row.payoutStatus}
+                            />
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -198,8 +327,8 @@ export default function SettlementPage() {
             title={filtersActive ? "No settlements match" : "No settlements yet"}
             description={
               filtersActive
-                ? "Try another date range or search."
-                : "Restaurant orders appear here once the guest's payment is confirmed."
+                ? "Try another date range, search or payout filter."
+                : sourceInfo.empty
             }
           />
         )}
@@ -210,5 +339,13 @@ export default function SettlementPage() {
         </p>
       )}
     </>
+  );
+}
+
+export default function SettlementPage() {
+  return (
+    <Suspense fallback={<Loader />}>
+      <SettlementContent />
+    </Suspense>
   );
 }

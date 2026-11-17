@@ -61,6 +61,17 @@ export const eventSchema = z.object({
   ticketSalesBreakdown: z.array(ticketSalesBreakdownSchema).optional(),
   dropOffRate: z.number().optional(),
   tagline: z.string().optional(),
+  /** Where ticket money is paid out. Empty means the merchant's KYC bank account. */
+  payoutAccounts: z
+    .array(
+      z.object({
+        bankCode: z.string(),
+        accountNumber: z.string(),
+        accountName: z.string().optional(),
+        bankName: z.string().optional(),
+      }),
+    )
+    .optional(),
   // coverImageUrl: z.string().optional(),
 });
 

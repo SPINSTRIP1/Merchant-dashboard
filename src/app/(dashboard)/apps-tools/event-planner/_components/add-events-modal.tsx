@@ -23,6 +23,8 @@ import {
   FEATURED_OPTIONS,
 } from "../_constants/event-modal";
 import ImagePicker from "@/components/image-picker";
+import BankAccountField, { EMPTY_BANK } from "@/components/bank-account-field";
+import { Switch } from "@/components/ui/switch";
 import { TicketRow } from "./ticket-row";
 import { TicketInputRow } from "./ticket-input-row";
 import { useImageUpload } from "../_hooks/use-image-upload";
@@ -56,6 +58,7 @@ export default function AddEventsModal({
   const files = watch("files") || [];
   const media = watch("images") || [];
   const tickets = watch("ticketTiers") || [];
+  const payoutAccounts = watch("payoutAccounts") || [];
   const placeId = watch("placeId") || "";
   const frequency = watch("frequency");
   const recurringPattern = watch("recurringPattern");
@@ -282,6 +285,36 @@ export default function AddEventsModal({
             <p className="text-xs text-muted-foreground">
               Fill in a tier and tap + to add it. Leave tickets empty for a free event.
             </p>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <Label htmlFor="event-payout-switch">Ticket payout account</Label>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Optional. Ticket sales for this event are paid into this account. Leave it off to use the bank account
+                  on your business verification.
+                </p>
+              </div>
+              <Switch
+                id="event-payout-switch"
+                checked={payoutAccounts.length > 0}
+                onCheckedChange={(on) => setValue("payoutAccounts", on ? [{ ...EMPTY_BANK }] : [])}
+              />
+            </div>
+            {payoutAccounts[0] && (
+              <BankAccountField
+                resolveWith="event"
+                idPrefix="event-payout"
+                label="Bank"
+                value={{
+                  bankCode: payoutAccounts[0].bankCode,
+                  accountNumber: payoutAccounts[0].accountNumber,
+                  accountName: payoutAccounts[0].accountName ?? "",
+                }}
+                onChange={(next) => setValue("payoutAccounts", [next])}
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
