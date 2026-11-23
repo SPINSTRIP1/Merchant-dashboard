@@ -8,6 +8,7 @@ import PageHeader from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useComplianceStatus } from "@/hooks/use-compliance";
+import { useMerchantKycDetails } from "@/hooks/use-kyc";
 import ComplianceSummary from "./_components/compliance-summary";
 import KycForm from "./_components/kyc-form";
 
@@ -15,10 +16,12 @@ export default function ClientPage() {
   const { data: status, kyc, steps, percent, adminNotes, verificationUrl, isLoading, refetch } = useComplianceStatus();
   const [submitted, setSubmitted] = useState<{ verificationUrl: string | null; registered: boolean } | null>(null);
 
-  if (isLoading) return <Loader />;
-
   // A first submission, a rejected one, or an approval that has run out all go through the form.
-  const showForm = status === "UNVERIFIED" || status === "REJECTED" || !!kyc?.isExpired;
+  const showForm = !isLoading && (status === "UNVERIFIED" || status === "REJECTED" || !!kyc?.isExpired);
+  // Approved merchants never see the form, so the saved record is only fetched to refill it.
+  const { details, isLoading: detailsLoading } = useMerchantKycDetails({ enabled: showForm && !!kyc?.id });
+
+  if (isLoading) return <Loader />;
 
   return (
     <div>
@@ -35,7 +38,17 @@ export default function ClientPage() {
 
       {showForm && !submitted && (
         <div className="mx-auto w-full overflow-hidden lg:max-w-[760px]">
-          <KycForm kyc={kyc} resubmitting={status === "REJECTED" || !!kyc?.isExpired} onSubmitted={setSubmitted} />
+          {detailsLoading ? (
+            <Loader />
+          ) : (
+            <KycForm
+              // The form reads its prefill once, so remount it when the saved record arrives.
+              key={details?.id ?? "new"}
+              prefill={details ?? (kyc?.id ? kyc : null)}
+              resubmitting={status === "REJECTED" || !!kyc?.isExpired}
+              onSubmitted={setSubmitted}
+            />
+          )}
         </div>
       )}
 

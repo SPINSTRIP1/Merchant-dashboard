@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Check, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -12,7 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import StepIndicator from "../../_components/step-indicator";
-import { useSubmitMerchantKyc, type BusinessType, type KycBankDetails, type KycSubmission, type KYCData } from "@/hooks/use-kyc";
+import {
+  businessTypeOf,
+  kycFileKey,
+  useSubmitMerchantKyc,
+  type BusinessType,
+  type KycBankDetails,
+  type KycSubmission,
+  type KYCData,
+} from "@/hooks/use-kyc";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TYPES, DOCUMENT_FORMATS, MAX_DIRECTORS, STEPS } from "../_constants";
 
@@ -53,40 +61,74 @@ interface KycForm {
 
 const EMPTY_DIRECTOR: Director = { fullName: "", nin: "", bvn: "", idDocument: "" };
 
-const initialForm = (kyc?: Partial<KYCData>): KycForm => ({
-  // A rejected merchant resubmits with their earlier type and text details; files must go up again.
-  type: kyc?.businessRegistration
-    ? kyc.businessRegistration === "UNREGISTERED"
-      ? "UNREGISTERED"
-      : kyc.entityType === "SOLE_PROPRIETOR"
-        ? "SOLE_PROPRIETOR"
-        : "LIMITED"
-    : null,
-  companyName: kyc?.companyName ?? "",
-  websiteUrl: kyc?.websiteUrl ?? "",
-  socialUrl: kyc?.socialUrl ?? "",
-  nin: "",
-  bvn: "",
-  governmentId: "",
-  proofOfAddress: "",
-  certificateOfIncorporation: "",
-  memorandumArticles: "",
-  cacForm7: "",
-  cacVariant: "cacForm11",
-  cacForm2: "",
-  cacForm11: "",
-  requiresScuml: false,
-  scumlCertificate: "",
-  requiresOperatingLicense: false,
-  operatingLicense: "",
-  statusReport: "",
-  proprietorFullName: kyc?.proprietorFullName ?? "",
-  proprietorNin: "",
-  proprietorBvn: "",
-  proprietorId: "",
-  directors: [{ ...EMPTY_DIRECTOR }],
-  bank: { ...EMPTY_BANK },
-});
+const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "").slice(0, 11);
+
+/**
+ * The form, refilled from the merchant's last submission (`GET /kyc/merchant/details`) when there
+ * is one, so a rejected or expired merchant only fixes what was wrong. Documents already on record
+ * are reused by their upload key; the merchant can replace any of them.
+ */
+const initialForm = (kyc?: Partial<KYCData> | null): KycForm => {
+  const type = businessTypeOf(kyc ?? undefined);
+  const savedBank = type === "UNREGISTERED" ? kyc?.personalBankDetails : kyc?.corporateBankDetails;
+  const directors = (kyc?.directors ?? []).map((d) => ({
+    fullName: d.fullName ?? "",
+    nin: digits(d.nin),
+    bvn: digits(d.bvn),
+    idDocument: kycFileKey(d.idDocumentUrl),
+  }));
+  return {
+    type,
+    companyName: kyc?.companyName ?? "",
+    websiteUrl: kyc?.websiteUrl ?? "",
+    socialUrl: kyc?.socialUrl ?? "",
+    nin: digits(kyc?.nin),
+    bvn: digits(kyc?.bvn),
+    governmentId: kycFileKey(kyc?.governmentIdUrl),
+    proofOfAddress: kycFileKey(kyc?.proofOfAddressUrl),
+    certificateOfIncorporation: kycFileKey(kyc?.certificateOfIncorporationUrl),
+    memorandumArticles: kycFileKey(kyc?.memorandumArticlesUrl),
+    cacForm7: kycFileKey(kyc?.cacForm7Url),
+    // Whichever share form they sent last time; CAC 1.1 for new submissions.
+    cacVariant: kyc?.cacForm2Url && !kyc?.cacForm11Url ? "cacForm2" : "cacForm11",
+    cacForm2: kycFileKey(kyc?.cacForm2Url),
+    cacForm11: kycFileKey(kyc?.cacForm11Url),
+    requiresScuml: !!kyc?.requiresScuml,
+    scumlCertificate: kycFileKey(kyc?.scumlCertificateUrl),
+    requiresOperatingLicense: !!kyc?.requiresOperatingLicense,
+    operatingLicense: kycFileKey(kyc?.operatingLicenseUrl),
+    statusReport: kycFileKey(kyc?.statusReportUrl),
+    proprietorFullName: kyc?.proprietorFullName ?? "",
+    proprietorNin: digits(kyc?.proprietorNin),
+    proprietorBvn: digits(kyc?.proprietorBvn),
+    proprietorId: kycFileKey(kyc?.proprietorIdUrl),
+    directors: directors.length ? directors.slice(0, MAX_DIRECTORS) : [{ ...EMPTY_DIRECTOR }],
+    // The account name is checked again by BankAccountField, so only the bank and number carry over.
+    bank: savedBank?.accountNumber
+      ? { bankCode: String(savedBank.bankCode ?? ""), accountNumber: String(savedBank.accountNumber), accountName: "" }
+      : { ...EMPTY_BANK },
+  };
+};
+
+/** Signed links to documents on record, by upload key, for "View current file". */
+const previousFiles = (kyc?: Partial<KYCData> | null): Record<string, string> => {
+  if (!kyc) return {};
+  const urls = [
+    kyc.governmentIdUrl,
+    kyc.proofOfAddressUrl,
+    kyc.certificateOfIncorporationUrl,
+    kyc.memorandumArticlesUrl,
+    kyc.cacForm7Url,
+    kyc.cacForm2Url,
+    kyc.cacForm11Url,
+    kyc.scumlCertificateUrl,
+    kyc.operatingLicenseUrl,
+    kyc.statusReportUrl,
+    kyc.proprietorIdUrl,
+    ...(kyc.directors ?? []).map((d) => d.idDocumentUrl),
+  ];
+  return Object.fromEntries(urls.filter((u): u is string => !!u).map((u) => [kycFileKey(u), u]).filter(([key]) => key));
+};
 
 const elevenDigits = (label: string) => z.string().regex(/^\d{11}$/, `${label} must be 11 digits`);
 const file = (label: string) => z.string().min(1, `Upload the ${label}`);
@@ -210,6 +252,9 @@ function toSubmission(form: KycForm): KycSubmission {
   };
 }
 
+/** Signed links to the files from the last submission, by upload key. */
+const PreviousFiles = createContext<Record<string, string>>({});
+
 /** Upload box for one KYC document; `field` is the multipart field name the API expects. */
 function DocumentUpload({
   field,
@@ -226,6 +271,7 @@ function DocumentUpload({
   error?: string;
   onChange: (key: string) => void;
 }) {
+  const previousUrl = useContext(PreviousFiles)[value];
   return (
     <Field error={error} hint={hint}>
       <FileUpload
@@ -238,6 +284,15 @@ function DocumentUpload({
         className="h-32"
         onFileSelect={(key) => onChange(key ?? "")}
       />
+      {previousUrl && (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          From your last submission.{" "}
+          <a href={previousUrl} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">
+            View file
+          </a>{" "}
+          · remove it to upload a new one.
+        </p>
+      )}
     </Field>
   );
 }
@@ -247,16 +302,19 @@ function DocumentUpload({
  * payout account → review. Files upload as they're picked; the JSON goes to the route for the type.
  */
 export default function KycForm({
-  kyc,
+  prefill,
   resubmitting,
   onSubmitted,
 }: {
-  kyc?: Partial<KYCData>;
+  /** The last submission (`useMerchantKycDetails`), or null for a first one. Read once, on mount. */
+  prefill?: Partial<KYCData> | null;
   resubmitting: boolean;
   /** Called with the LedgerBlock link (if any) once the submission is accepted. */
   onSubmitted: (result: { verificationUrl: string | null; registered: boolean }) => void;
 }) {
-  const [form, setForm] = useState<KycForm>(() => initialForm(resubmitting ? kyc : undefined));
+  const [form, setForm] = useState<KycForm>(() => initialForm(prefill));
+  const previous = useMemo(() => previousFiles(prefill), [prefill]);
+  const refilled = !!prefill && !!businessTypeOf(prefill);
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { submitKyc, isSubmitting } = useSubmitMerchantKyc();
@@ -349,10 +407,16 @@ export default function KycForm({
   );
 
   return (
+    <PreviousFiles.Provider value={previous}>
     <div className="mt-6 rounded-2xl border bg-card px-4 pb-6 pt-1 sm:px-6">
       <h3 className="mt-4 font-display text-lg font-bold text-foreground">
         {resubmitting ? "Update and resubmit your details" : "Complete your verification"}
       </h3>
+      {refilled && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          We&apos;ve filled in what you sent last time. Check each step, fix anything that was wrong and resubmit.
+        </p>
+      )}
       <StepIndicator currentStep={step} steps={STEPS} className="mb-10" />
 
       <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
@@ -642,5 +706,6 @@ export default function KycForm({
       </div>
 
     </div>
+    </PreviousFiles.Provider>
   );
 }

@@ -82,6 +82,18 @@ export function businessTypeOf(kyc: Partial<KYCData> | undefined): BusinessType 
 const KYC_QUERY_KEY = ["kyc-merchant-status"];
 
 /**
+ * When LedgerBlock can't be reached the compliance service answers 424 ("Last saved merchant KYC
+ * status is included but may be outdated") with the saved record in `data`. Keep that record so the
+ * merchant still sees their real status and admin note, and the form can refill. Null otherwise.
+ */
+function savedRecordFrom(error: unknown): Partial<KYCData> | null {
+  const response = (error as AxiosError<{ data?: Partial<KYCData> | null }>)?.response;
+  if (response?.status !== 424) return null;
+  const record = response.data?.data;
+  return record && typeof record === "object" && record.id ? record : null;
+}
+
+/**
  * Single source of truth for the merchant's KYC / compliance record (`GET /kyc/merchant/status`).
  * The service re-checks LedgerBlock on every call while a submission is pending, so refetching
  * after the merchant returns from the hosted check picks up the new status.
@@ -100,7 +112,7 @@ export function useKyc({ enabled = true }: { enabled?: boolean } = {}) {
         return (response.data.data ?? {}) as KYCData;
       } catch (error) {
         console.log("Error fetching compliance status:", error);
-        return {};
+        return (savedRecordFrom(error) ?? {}) as KYCData;
       }
     },
   });
@@ -112,6 +124,52 @@ export function useKyc({ enabled = true }: { enabled?: boolean } = {}) {
     refetch,
     status: (data?.status as ComplianceStatus) ?? "UNVERIFIED",
   };
+}
+
+/**
+ * The merchant's saved KYC record for refilling the form on a resubmission
+ * (`GET /kyc/merchant/details`). Document fields are signed URLs, valid for about an hour.
+ * Resolves to null when the merchant has never submitted (the API answers 404).
+ * Only fetch it when the form is shown: approved merchants don't see the form.
+ */
+export function useMerchantKycDetails({ enabled = true }: { enabled?: boolean } = {}) {
+  const { data, isLoading } = useQuery<Partial<KYCData> | null>({
+    queryKey: ["kyc-merchant-details"],
+    enabled,
+    retry: false,
+    // Signed document links expire after an hour; refetch on each visit to the form.
+    staleTime: 0,
+    queryFn: async () => {
+      try {
+        const response = await api.get(SERVER_URL + "/kyc/merchant/details");
+        return (response.data.data ?? null) as Partial<KYCData> | null;
+      } catch (error) {
+        console.log("Error fetching KYC details for prefill:", error);
+        return savedRecordFrom(error);
+      }
+    },
+  });
+
+  return { details: data ?? null, isLoading: enabled && isLoading };
+}
+
+/**
+ * The upload key for a document from a signed URL, so a resubmission can reuse a file already on
+ * record instead of uploading it again:
+ *   https://…digitaloceanspaces.com/merchant-kyc/<userId>__proofOfAddress.pdf?X-Amz-…
+ *     → "merchant-kyc/<userId>__proofOfAddress.pdf"   (the same key POST /kyc/upload/merchant returns)
+ * Returns "" when the value isn't a merchant KYC document.
+ */
+export function kycFileKey(value: string | null | undefined): string {
+  if (!value) return "";
+  if (value.startsWith("merchant-kyc/")) return value;
+  try {
+    const path = decodeURIComponent(new URL(value).pathname);
+    const at = path.indexOf("merchant-kyc/");
+    return at === -1 ? "" : path.slice(at);
+  } catch {
+    return "";
+  }
 }
 
 export interface NgnBank {
