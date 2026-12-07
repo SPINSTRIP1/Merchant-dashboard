@@ -11,7 +11,11 @@ import { Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
 import InfiniteCarousel from "../_components/carousel";
 import { useReduxAuth } from "@/hooks/use-redux-auth";
-import { ALL_PERMISSIONS, landingPathFor, resolveRole } from "@/lib/permissions";
+import {
+  ALL_PERMISSIONS,
+  landingPathFor,
+  resolveRole,
+} from "@/lib/permissions";
 
 export default function LoginPage() {
   const [formData, setFormData] = React.useState({
@@ -34,7 +38,10 @@ export default function LoginPage() {
     if (res.success) {
       toast.success("Login successful!");
       const role = resolveRole(res.user);
-      const granted: string[] = role === "owner" ? ALL_PERMISSIONS : (res.user?.dashboardPermissions ?? []);
+      const granted: string[] =
+        role === "owner"
+          ? ALL_PERMISSIONS
+          : (res.user?.dashboardPermissions ?? []);
       router.push(landingPathFor(role, (perm) => granted.includes(perm)));
     } else {
       toast.error(res?.error || "Invalid credentials. Please try again.");
@@ -144,11 +151,7 @@ export default function LoginPage() {
           <p className="text-[#000000E5] mt-7 text-sm">
             Don&apos;t have an account?{" "}
             <Link className="font-bold text-primary" href="/register">
-              Request Access
-            </Link>{" "}
-            or <br />
-            <Link className="font-bold text-primary" href="/register">
-              Create a Merchant Account
+              Sign up
             </Link>
           </p>
         </div>

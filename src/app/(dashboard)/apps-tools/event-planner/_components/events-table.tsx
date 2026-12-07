@@ -19,10 +19,26 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { DEFAULT_EVENT_VALUES } from "../_constants";
 import { motion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { BarChart3, CalendarDays, Eye, MapPin, PartyPopper, Pencil, Plus, Star, X } from "lucide-react";
+import {
+  BarChart3,
+  CalendarDays,
+  Eye,
+  MapPin,
+  PartyPopper,
+  Pencil,
+  Plus,
+  Star,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import PaginationButton from "@/components/pagination-button";
 import { usePlace } from "@/hooks/use-places";
 import { useDeletedEventIds } from "@/hooks/use-event-extras";
@@ -50,7 +66,11 @@ const SORT_OPTIONS = [
 ];
 
 /** New events default to Nigeria / Africa/Lagos; the merchant can change both. */
-const NEW_EVENT_DEFAULTS = { ...DEFAULT_EVENT_VALUES, country: "Nigeria", timezone: "Africa/Lagos" };
+const NEW_EVENT_DEFAULTS = {
+  ...DEFAULT_EVENT_VALUES,
+  country: "Nigeria",
+  timezone: "Africa/Lagos",
+};
 
 export default function EventsTable() {
   const {
@@ -65,7 +85,14 @@ export default function EventsTable() {
     setStatusFilter,
   } = useEventsForm();
   const debouncedSearch = useDebounce(searchQuery, 500);
-  const { items, isLoading, refetch, currentPage, totalPages, handlePageChange } = useServerPagination<Event>({
+  const {
+    items,
+    isLoading,
+    refetch,
+    currentPage,
+    totalPages,
+    handlePageChange,
+  } = useServerPagination<Event>({
     queryKey: "events",
     endpoint: `${SERVER_URL}/events`,
     searchQuery: debouncedSearch,
@@ -143,7 +170,9 @@ export default function EventsTable() {
   const searchParams = useSearchParams();
   const createParam = searchParams.get("create");
   const placeIdParam = searchParams.get("placeId");
-  const { place: linkedPlace, isLoading: isPlaceLoading } = usePlace(createParam ? placeIdParam : null);
+  const { place: linkedPlace, isLoading: isPlaceLoading } = usePlace(
+    createParam ? placeIdParam : null,
+  );
   useEffect(() => {
     if (createParam !== "1" || (placeIdParam && isPlaceLoading)) return;
     form.reset({
@@ -158,18 +187,29 @@ export default function EventsTable() {
     });
     setAction("add");
     router.replace(pathname, { scroll: false });
-  }, [createParam, placeIdParam, isPlaceLoading, linkedPlace, form, setAction, router, pathname]);
+  }, [
+    createParam,
+    placeIdParam,
+    isPlaceLoading,
+    linkedPlace,
+    form,
+    setAction,
+    router,
+    pathname,
+  ]);
 
   const now = Date.now();
   const visibleEvents = useMemo(
     () =>
       (items ?? []).filter((event) => {
-        if (SHOW_SAMPLE_FEATURES && event.id && deletedIds.includes(event.id)) return false;
+        if (SHOW_SAMPLE_FEATURES && event.id && deletedIds.includes(event.id))
+          return false;
         if (when === ALL) return true;
-        const isPast = new Date(event.endDate || event.startDate).getTime() < now;
+        const isPast =
+          new Date(event.endDate || event.startDate).getTime() < now;
         return when === "past" ? isPast : !isPast;
       }),
-    [items, deletedIds, when, now]
+    [items, deletedIds, when, now],
   );
 
   return (
@@ -180,7 +220,10 @@ export default function EventsTable() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
-        <Select value={statusFilter || ALL} onValueChange={(v) => setStatusFilter(v === ALL ? "" : v)}>
+        <Select
+          value={statusFilter || ALL}
+          onValueChange={(v) => setStatusFilter(v === ALL ? "" : v)}
+        >
           <SelectTrigger className="h-11 w-[140px] rounded-full text-xs font-semibold">
             <SelectValue />
           </SelectTrigger>
@@ -204,7 +247,10 @@ export default function EventsTable() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={sortBy || ALL} onValueChange={(v) => setSortBy(v === ALL ? "" : v)}>
+        <Select
+          value={sortBy || ALL}
+          onValueChange={(v) => setSortBy(v === ALL ? "" : v)}
+        >
           <SelectTrigger className="h-11 w-[150px] rounded-full text-xs font-semibold">
             <SelectValue />
           </SelectTrigger>
@@ -221,7 +267,9 @@ export default function EventsTable() {
         </Button>
       </div>
 
-      <h2 className="mb-3 font-display text-base font-bold text-foreground">My Events</h2>
+      <h2 className="mb-3 font-display text-base font-bold text-foreground">
+        My Events
+      </h2>
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -240,13 +288,17 @@ export default function EventsTable() {
                 transition={{ delay: index * 0.05, duration: 0.35 }}
                 className={cn(
                   "card-hover flex flex-col overflow-hidden rounded-2xl border bg-card",
-                  isCancelled && "opacity-60"
+                  isCancelled && "opacity-60",
                 )}
               >
                 <div className="relative h-40">
                   {event?.images?.[0] ? (
                     // eslint-disable-next-line @next/next/no-img-element -- event images may come from hosts not in next.config
-                    <img src={event.images[0]} alt={event.name} className="h-full w-full object-cover" />
+                    <img
+                      src={event.images[0]}
+                      alt={event.name}
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <div className="brand-gradient-soft grid h-full place-items-center">
                       <PartyPopper className="h-8 w-8 text-primary/60" />
@@ -271,22 +323,33 @@ export default function EventsTable() {
                   </div>
                 </div>
                 <div className="flex flex-1 flex-col p-4">
-                  <h3 className="truncate font-display text-base font-bold text-foreground">{event.name}</h3>
+                  <h3 className="truncate font-display text-base font-bold text-foreground">
+                    {event.name}
+                  </h3>
                   <div className="mt-2 flex-1 space-y-1.5 text-xs text-muted-foreground">
                     <p className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-primary" /> {event.city}, {event.state}
+                      <MapPin className="h-3.5 w-3.5 text-primary" />{" "}
+                      {event.city}, {event.state}
                     </p>
                     <p className="flex items-center gap-1.5">
-                      <CalendarDays className="h-3.5 w-3.5 text-primary" /> {fmtDate(event.startDate)}
-                      {extractTimeFromDateTime(event.startDate) && ` · ${extractTimeFromDateTime(event.startDate)}`}
+                      <CalendarDays className="h-3.5 w-3.5 text-primary" />{" "}
+                      {fmtDate(event.startDate)}
+                      {extractTimeFromDateTime(event.startDate) &&
+                        ` · ${extractTimeFromDateTime(event.startDate)}`}
                     </p>
                     <p className="flex items-center gap-1.5">
                       <Eye className="h-3.5 w-3.5 text-primary" />
-                      {event.totalImpressions ? `${event.totalImpressions.toLocaleString()} views` : "No views yet"}
+                      {event.totalImpressions
+                        ? `${event.totalImpressions.toLocaleString()} views`
+                        : "No views yet"}
                     </p>
                   </div>
                   <div className="mt-4 flex items-center gap-2 border-t pt-3">
-                    <Button size="sm" variant="outline" onClick={() => openEdit(event)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openEdit(event)}
+                    >
                       <Pencil /> Edit
                     </Button>
                     <Button
@@ -336,7 +399,11 @@ export default function EventsTable() {
         </div>
       )}
       {!isLoading && totalPages > 1 && (
-        <PaginationButton currentPage={currentPage} totalPages={totalPages} onPageChange={handlePageChange} />
+        <PaginationButton
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+        />
       )}
       <DetailsModal
         isOpen={action === "details"}
@@ -357,8 +424,8 @@ export default function EventsTable() {
         isOpen={action === "delete"}
         onClose={() => setAction(null)}
         title={selectedEvent?.name || ""}
-        description="Are you sure you want to cancel this event?"
-        primaryText="Cancel"
+        // description="Are you sure you want to cancel this event?"
+        primaryText="Yes"
         secondaryText="Back"
         onDeleteConfirm={() =>
           handleStatusChange(selectedEvent?.id || "", "INACTIVE")
