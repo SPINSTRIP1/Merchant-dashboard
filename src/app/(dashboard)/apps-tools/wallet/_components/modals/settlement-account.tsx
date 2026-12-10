@@ -1,15 +1,18 @@
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Form } from "@/components/ui/form";
 import { FormInput } from "@/components/ui/forms/form-input";
 import { FormSelect } from "@/components/ui/forms/form-select";
 import { Label } from "@/components/ui/label";
 import {
+  useBankAccountOtp,
   useBankAccounts,
   useBanks,
   useResolveBankAccount,
+  type CreateBankAccountPayload,
 } from "@/hooks/use-bank-accounts";
+import { Input } from "@/components/ui/input";
+import { BANK_ACCOUNT_OTP_ENABLED } from "@/lib/features";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   BankIcon,
@@ -29,12 +32,11 @@ const settlementAccountSchema = z.object({
     .string()
     .regex(/^\d{10}$/, "Account number must be 10 digits"),
   label: z.string().optional(),
-  isDefault: z.boolean(),
 });
 
 type SettlementAccountForm = z.infer<typeof settlementAccountSchema>;
 
-type Step = "list" | "form" | "success";
+type Step = "list" | "form" | "otp" | "success";
 
 export default function SettlementAccount({
   isOpen,
@@ -44,6 +46,10 @@ export default function SettlementAccount({
   onClose: () => void;
 }) {
   const [step, setStep] = React.useState<Step>("list");
+  // OTP step: the account waiting to be saved, and the code from the merchant's email.
+  const [pending, setPending] = React.useState<CreateBankAccountPayload | null>(null);
+  const [otpCode, setOtpCode] = React.useState("");
+  const { sendBankAccountOtp, isSending } = useBankAccountOtp();
 
   const { banks, isLoading: isLoadingBanks } = useBanks();
   const {
@@ -64,14 +70,12 @@ export default function SettlementAccount({
       bankCode: "",
       accountNumber: "",
       label: "",
-      isDefault: false,
     },
   });
 
-  const { control, watch, setValue, reset, handleSubmit, formState } = form;
+  const { control, watch, reset, handleSubmit, formState } = form;
   const bankCode = watch("bankCode");
   const accountNumber = watch("accountNumber");
-  const isDefault = watch("isDefault");
 
   // Resolving is also what verifies the account with the API before saving it.
   const { resolvedAccount, isResolving } = useResolveBankAccount({
@@ -88,14 +92,26 @@ export default function SettlementAccount({
 
   const handleClose = useCallback(() => {
     setStep("list");
+    setPending(null);
+    setOtpCode("");
     reset();
     onClose();
   }, [onClose, reset]);
 
+  const save = async (payload: CreateBankAccountPayload) => {
+    const account = await createBankAccount(payload);
+    if (account) {
+      reset();
+      setPending(null);
+      setOtpCode("");
+      setStep("success");
+    }
+  };
+
   const onSubmit = handleSubmit(async (values) => {
     if (!resolvedAccount?.accountName) return;
 
-    const account = await createBankAccount({
+    const payload: CreateBankAccountPayload = {
       accountNumber: values.accountNumber,
       bankCode: values.bankCode,
       currency: "NGN",
@@ -105,14 +121,20 @@ export default function SettlementAccount({
         banks.find((bank) => bank.code === values.bankCode)?.name ||
         "",
       label: values.label || undefined,
-      // The first account saved always becomes the payout destination.
-      isDefault: values.isDefault || accounts.length === 0,
-    });
+      // A newly added account always becomes the default payout destination.
+      isDefault: true,
+    };
 
-    if (account) {
-      reset();
-      setStep("success");
+    // With OTP on, email a code first and save only once the merchant enters it.
+    if (BANK_ACCOUNT_OTP_ENABLED) {
+      if (await sendBankAccountOtp()) {
+        setPending(payload);
+        setOtpCode("");
+        setStep("otp");
+      }
+      return;
     }
+    await save(payload);
   });
 
   return (
@@ -136,6 +158,50 @@ export default function SettlementAccount({
           alt="check"
         />
       </div>
+
+      {step === "otp" && pending && (
+        <>
+          <h2 className="font-bold text-primary-text">Confirm it&apos;s you</h2>
+          <p className="text-center text-sm text-secondary-text">
+            We&apos;ve emailed you a code. Enter it to add {pending.accountName} ({pending.bankName} ••••
+            {pending.accountNumber.slice(-4)}) as your default settlement account.
+          </p>
+          <div className="mt-3 w-full max-w-[320px] space-y-3">
+            <Label htmlFor="bank-otp">Code from your email</Label>
+            <Input
+              id="bank-otp"
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+              className="h-12 text-center text-lg font-semibold tracking-[0.3em]"
+            />
+            <div className="flex w-full items-center gap-x-3">
+              <Button type="button" size={"lg"} variant={"secondary"} className="flex-1" onClick={() => setStep("form")}>
+                Back
+              </Button>
+              <Button
+                type="button"
+                size={"lg"}
+                className="flex-1"
+                disabled={otpCode.length < 4 || isCreating}
+                onClick={() => save({ ...pending, otpCode })}
+              >
+                {isCreating ? "Saving..." : "Add account"}
+              </Button>
+            </div>
+            <button
+              type="button"
+              onClick={sendBankAccountOtp}
+              disabled={isSending}
+              className="block w-full text-center text-xs text-secondary-text hover:text-primary"
+            >
+              Didn&apos;t get it? Resend code
+            </button>
+          </div>
+        </>
+      )}
 
       {step === "success" && (
         <>
@@ -305,19 +371,11 @@ export default function SettlementAccount({
                 className="!rounded-2xl border border-neutral-accent"
               />
 
-              <div className="flex items-center gap-x-2">
-                <Checkbox
-                  id="isDefault"
-                  checked={isDefault || accounts.length === 0}
-                  disabled={accounts.length === 0}
-                  onCheckedChange={(checked) =>
-                    setValue("isDefault", checked === true)
-                  }
-                />
-                <Label htmlFor="isDefault" className="cursor-pointer">
-                  Make this my default settlement account
-                </Label>
-              </div>
+              <p className="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                {accounts.length
+                  ? "This account becomes your default settlement account, so withdrawals and payouts go here. You can switch back to another account at any time."
+                  : "This becomes your default settlement account, so withdrawals and payouts go here."}
+              </p>
 
               <div className="flex w-full items-center gap-x-4">
                 {accounts.length > 0 && (
@@ -341,11 +399,12 @@ export default function SettlementAccount({
                     !formState.isValid ||
                     !resolvedAccount?.accountName ||
                     isResolving ||
-                    isCreating
+                    isCreating ||
+                    isSending
                   }
                   className="w-full flex-1"
                 >
-                  {isCreating ? "Saving..." : "Confirm"}
+                  {isCreating ? "Saving..." : isSending ? "Sending code..." : "Confirm"}
                 </Button>
               </div>
             </form>

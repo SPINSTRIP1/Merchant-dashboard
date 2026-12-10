@@ -8,6 +8,19 @@ import { handleAxiosError } from "@/lib/api/handle-axios-error";
 import type { KYCData } from "@/hooks/use-kyc";
 
 /**
+ * The wallet's available balance from `GET /wallet` (an object or a list of wallets), or null when
+ * there's no wallet or no balance field. The response isn't typed yet, so several names are read.
+ */
+export function walletBalanceOf(wallets: unknown): number | null {
+  const wallet = (Array.isArray(wallets) ? wallets[0] : wallets) as Record<string, unknown> | undefined;
+  for (const key of ["balance", "availableBalance", "available_balance", "ledgerBalance"]) {
+    const value = wallet?.[key];
+    if (value !== null && value !== undefined && value !== "" && !Number.isNaN(Number(value))) return Number(value);
+  }
+  return null;
+}
+
+/**
  * Reusable wallet hook — owns fetching the user's wallets and the create-wallet flow.
  */
 export function useWallet() {

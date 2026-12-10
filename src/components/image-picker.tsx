@@ -4,6 +4,8 @@ import { useRef, useState, type DragEvent } from "react";
 import { ArrowLeftToLine, ImagePlus, Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
+import ImageCropDialog from "@/components/image-crop-dialog";
+import { imageProblem, specSizeLabel, specTypesLabel, type ImageSpec } from "@/lib/image-specs";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/svg+xml"];
 
@@ -18,6 +20,11 @@ export interface ImagePickerProps {
   /** Most images allowed, uploaded + new. */
   max?: number;
   maxSizeInMB?: number;
+  /**
+   * Upload rules (types, size, exact dimensions). When set, only matching files are accepted and
+   * each one goes through a crop step that saves it at exactly the spec's size. See lib/image-specs.
+   */
+  spec?: ImageSpec;
   error?: string;
   className?: string;
 }
@@ -46,19 +53,30 @@ export default function ImagePicker({
   existing = [],
   onRemoveExisting,
   max = 6,
-  maxSizeInMB = 10,
+  maxSizeInMB: maxSizeProp = 10,
+  spec,
   error,
   className,
 }: ImagePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
+  // Files waiting to be cropped (spec mode), one dialog at a time.
+  const [cropQueue, setCropQueue] = useState<{ files: File[]; index: number } | null>(null);
+  // The crop dialog finishes after renders; read the latest selection when adding to it.
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  const maxSizeInMB = spec?.maxSizeInMB ?? maxSizeProp;
+  const acceptedTypes = spec ? spec.types.map((type) => type.mime) : ACCEPTED_TYPES;
+  const tileAspect = spec ? { aspectRatio: `${spec.width} / ${spec.height}` } : undefined;
 
   const total = existing.length + value.length;
   const room = Math.max(0, max - total);
   const single = max === 1;
 
   const addFiles = (list: FileList | File[]) => {
+    if (spec) return queueForCrop(Array.from(list), spec);
     const picked = Array.from(list);
     const problems: string[] = [];
     const valid = picked.filter((file) => {
@@ -77,6 +95,25 @@ export default function ImagePicker({
     if (!single && valid.length > room) problems.push(`Only ${max} images allowed, so ${valid.length - room} were skipped.`);
     problems.forEach((message) => toast.error(message));
     if (accepted.length) onChange(single ? accepted : [...value, ...accepted]);
+  };
+
+  // Spec mode: drop files of the wrong type or size (with the reason), then crop the rest one by one.
+  const queueForCrop = async (picked: File[], rules: ImageSpec) => {
+    const checks = await Promise.all(picked.map((file) => imageProblem(file, rules)));
+    const problems = checks.filter((problem): problem is string => !!problem);
+    const valid = picked.filter((_, i) => !checks[i]);
+    const accepted = single ? valid.slice(0, 1) : valid.slice(0, room);
+    if (!single && valid.length > room) problems.push(`Only ${max} images allowed, so ${valid.length - room} were skipped.`);
+    problems.forEach((message) => toast.error(message, { duration: 6000 }));
+    if (accepted.length) setCropQueue({ files: accepted, index: 0 });
+  };
+
+  const nextCrop = () =>
+    setCropQueue((queue) => (queue && queue.index + 1 < queue.files.length ? { ...queue, index: queue.index + 1 } : null));
+
+  const onCropped = (file: File) => {
+    onChange(single ? [file] : [...valueRef.current, file]);
+    nextCrop();
   };
 
   const removeFile = (index: number) => onChange(value.filter((_, i) => i !== index));
@@ -125,8 +162,9 @@ export default function ImagePicker({
             key={tile.key}
             className={cn(
               "group relative overflow-hidden rounded-2xl border bg-muted",
-              single ? "aspect-[16/9]" : "aspect-square",
+              !spec && (single ? "aspect-[16/9]" : "aspect-square"),
             )}
+            style={tileAspect}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={tile.src} alt={position === 0 ? "Cover image" : `Image ${position + 1}`} className="h-full w-full object-cover" />
@@ -168,9 +206,10 @@ export default function ImagePicker({
             onClick={() => inputRef.current?.click()}
             className={cn(
               "flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed bg-muted/40 px-3 text-center transition-colors hover:border-primary/50 hover:bg-primary/5",
-              single ? "aspect-[16/9]" : "aspect-square",
+              !spec && (single ? "aspect-[16/9]" : "aspect-square"),
               error && "border-destructive/60",
             )}
+            style={tileAspect}
           >
             <ImagePlus className="h-7 w-7 text-muted-foreground" />
             <span className="text-sm font-semibold text-foreground">
@@ -186,7 +225,7 @@ export default function ImagePicker({
       <input
         ref={inputRef}
         type="file"
-        accept={ACCEPTED_TYPES.join(",")}
+        accept={acceptedTypes.join(",")}
         multiple={!single}
         className="hidden"
         onChange={(e) => {
@@ -196,7 +235,11 @@ export default function ImagePicker({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-        <span>JPG, PNG, WEBP or SVG · up to {maxSizeInMB}MB each</span>
+        <span>
+          {spec
+            ? `${specTypesLabel(spec)} · up to ${maxSizeInMB}MB · cropped to ${specSizeLabel(spec)}`
+            : `JPG, PNG, WEBP or SVG · up to ${maxSizeInMB}MB each`}
+        </span>
         {single ? (
           tiles.length > 0 && (
             <button type="button" onClick={() => inputRef.current?.click()} className="font-semibold text-primary hover:underline">
@@ -210,6 +253,16 @@ export default function ImagePicker({
         )}
       </div>
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
+
+      {spec && (
+        <ImageCropDialog
+          file={cropQueue?.files[cropQueue.index] ?? null}
+          spec={spec}
+          position={cropQueue && cropQueue.files.length > 1 ? `${cropQueue.index + 1} of ${cropQueue.files.length}` : undefined}
+          onCancel={nextCrop}
+          onDone={onCropped}
+        />
+      )}
     </div>
   );
 }

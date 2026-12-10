@@ -121,6 +121,9 @@ Waiters are covered (Part A). Still missing:
 | Inflow, revenue and withdrawal totals per period (or confirm we should total `transaction-history` ourselves) | `GET /wallet/summary?period=week\|month\|year` |
 | Confirm the balance and account-number field names on `GET /wallet` (we read `balance` / `availableBalance`, `accountNumber`, `bankName`) | existing endpoint |
 | A merchant "pay me" QR or link for the POS popup (it shows a static image today) | `GET /wallet/payment-link` → `{ url, qrPayload }` |
+| **OTP before adding a bank account** (requested 2026-12-10), so nobody else can add an account. The dashboard's code step is built and switched off (`BANK_ACCOUNT_OTP_ENABLED`) until these exist | `POST /bank-accounts/otp` (email a code), and `otpCode` required on `POST /bank-accounts` |
+| **Enforce 6-digit wallet PINs** on `POST /pin` and `PATCH /pin`: the docs give no length rule, and the dashboard now only allows exactly 6 digits | existing endpoints (validation) |
+| Optional: change the PIN with the current PIN, without an emailed code | `PATCH /pin/change { currentPin, newPin }` |
 
 ### B5. Dining tables (P2)
 
@@ -155,6 +158,11 @@ Tables, table analytics and reviews shipped on 2026-10-19 and are wired (Part A)
 | Tickets sold via a deal | `viaDeal` on registrations, or a count on event stats |
 | Posts on the public event page | needs a product spec first |
 | Form Builder (custom registration questions, `formId`) | needs a product spec first |
+| **Refunds** (requested 2026-12-10): there's no refund route, so the Refunds tabs (dashboard and admin) only list `REFUNDED` registrations | `POST /events/admin/registrations/{id}/refund { reason }` |
+| **Event filter on settlements**: the event Settlements tabs search by event name instead | `eventId` query on `GET /events/settlements` and `/events/admin/settlements`, plus `eventId` on each row |
+| **Admin list of every event** (drafts and cancelled too): `/events/public` ignores `status`, so the admin only lists live events | `GET /events/admin/events?status&merchantUserId&search&page&limit` |
+| Confirm admins can read any event's registrations (admin Tickets/Refunds tabs) | `GET /events/{id}/registrations` as ADMIN |
+| Enforce the event image rules server-side (JPG/PNG, max 10MB, 2160 × 1080 pending product sign-off); the dashboard crops to them | `POST /events/{id}/media` (validation) |
 
 ### B7b. Checkout contact details (P2)
 

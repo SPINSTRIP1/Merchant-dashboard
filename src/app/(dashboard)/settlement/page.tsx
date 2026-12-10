@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDebounce } from "@/hooks/use-debounce";
 import {
+  PAYOUT_LABELS,
   useSettlementAnalytics,
   useSettlements,
   type SettlementPayoutStatus,
@@ -56,12 +57,6 @@ const PAYOUT_FILTERS: { value: SettlementPayoutStatus | null; label: string }[] 
   { value: "FAILED", label: "Payout failed" },
   { value: "NOT_APPLICABLE", label: "No bank payout" },
 ];
-
-const PAYOUT_LABELS: Record<string, string> = {
-  SETTLED: "Paid out",
-  FAILED: "Payout failed",
-  NOT_APPLICABLE: "No bank payout",
-};
 
 function SettlementContent() {
   const router = useRouter();

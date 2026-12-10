@@ -1,7 +1,6 @@
 "use client";
 
 import SearchBar from "@/components/search-bar";
-import { formatNaira } from "@/utils";
 import PageHeader from "@/components/page-header";
 import EmptyState from "@/components/empty-state";
 import { Switch } from "@/components/ui/switch";
@@ -34,13 +33,9 @@ type AppWithStatus = {
 
 const filters = [
   { label: "All Apps", value: "all" },
-  { label: "Free", value: "free" },
-  { label: "Paid", value: "paid" },
   { label: "Default Apps", value: "default" },
   { label: "Community Apps", value: "community" },
 ];
-
-const priceLabel = (app: AppWithStatus) => (app.amount ? `${formatNaira(app.amount)}/month` : "Free");
 
 function StatusBadge({ app }: { app: AppWithStatus }) {
   const active = app.default || app.isActive;
@@ -103,7 +98,7 @@ export default function Apps() {
           onChange={(e) => updateSearchQuery(e.target.value)}
         />
         <Select
-          value={categoryFilter || "all"}
+          value={filters.some((f) => f.value === categoryFilter) ? categoryFilter : "all"}
           onValueChange={(value) => updateCategoryFilter(value === "all" ? "" : value)}
         >
           <SelectTrigger className="h-11 w-[170px] rounded-full text-xs font-semibold">
@@ -150,8 +145,7 @@ export default function Apps() {
                 >
                   Read more
                 </button>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-foreground">{priceLabel(app)}</span>
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                   <div className="flex items-center gap-3">
                     {openLink(app)}
                     {activationControl(app)}
@@ -201,8 +195,7 @@ export default function Apps() {
                   {selectedApp.description}
                 </DialogDescription>
                 <p className="text-xs text-muted-foreground">
-                  <span className="text-sm font-bold text-foreground">{priceLabel(selectedApp)}</span>
-                  {" · "}Published by <span className="font-semibold">{selectedApp.publisher || "SpinStrip"}</span>
+                  Published by <span className="font-semibold">{selectedApp.publisher || "SpinStrip"}</span>
                 </p>
                 <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                   {openLink(selectedApp)}

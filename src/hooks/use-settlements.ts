@@ -16,6 +16,13 @@ export type SettlementSource = "menu" | "events";
 /** Events only: the LedgerBlock bank payout to the merchant for a paid registration. */
 export type SettlementPayoutStatus = "NOT_APPLICABLE" | "SETTLED" | "FAILED";
 
+/** How each bank payout status reads to merchants. */
+export const PAYOUT_LABELS: Record<string, string> = {
+  SETTLED: "Paid out",
+  FAILED: "Payout failed",
+  NOT_APPLICABLE: "No bank payout",
+};
+
 export interface Settlement {
   /** Order receipt code ("SS-FF29D3") or registration reference. */
   reference: string;
@@ -33,6 +40,10 @@ export interface Settlement {
   orderId: string;
   /** Events only; null for Menu. */
   payoutStatus: string | null;
+  /** Events only, when the API includes it; null otherwise. */
+  eventId: string | null;
+  /** The buyer's email when the API sends it (used to count unique customers). */
+  customerEmail: string | null;
 }
 
 export interface SettlementDay {
@@ -66,6 +77,22 @@ const text = (...values: unknown[]) => {
   const found = values.find((v) => typeof v === "string" && v.trim());
   return found ? String(found) : "";
 };
+
+/** One settlement row from either service, whatever field names it uses. */
+export const toSettlement = (row: Record<string, unknown>, source: SettlementSource): Settlement => ({
+  reference: text(row.reference, row.registrationCode, row.registrationId, row.id),
+  type: text(row.type) || (source === "events" ? "Events" : "Menu"),
+  item: text(row.item, row.eventName, row.ticketTierName),
+  customer: text(row.customer, row.guestName, row.name) || "Guest",
+  amount: num(row.amount ?? row.totalAmount),
+  currency: text(row.currency) || "NGN",
+  settledOn: text(row.settledOn, row.completedAt),
+  status: text(row.status) || "Settled",
+  orderId: text(row.orderId, row.registrationId, row.id, row.reference),
+  payoutStatus: source === "events" ? text(row.merchantPayoutStatus, row.payoutStatus) || null : null,
+  eventId: source === "events" ? text(row.eventId, (row.event as Record<string, unknown> | undefined)?.id) || null : null,
+  customerEmail: text(row.customerEmail, row.email, row.guestEmail).toLowerCase() || null,
+});
 
 const toDay = (raw: Record<string, unknown>): SettlementDay => ({
   date: String(raw.date),
@@ -108,20 +135,7 @@ export function useSettlements({
         });
         const d = response.data?.data ?? {};
         return {
-          settlements: ((d.data ?? []) as Record<string, unknown>[]).map(
-            (row): Settlement => ({
-              reference: text(row.reference, row.registrationCode, row.registrationId, row.id),
-              type: text(row.type) || (source === "events" ? "Events" : "Menu"),
-              item: text(row.item, row.eventName, row.ticketTierName),
-              customer: text(row.customer, row.guestName, row.name) || "Guest",
-              amount: num(row.amount ?? row.totalAmount),
-              currency: text(row.currency) || "NGN",
-              settledOn: text(row.settledOn, row.completedAt),
-              status: text(row.status) || "Settled",
-              orderId: text(row.orderId, row.registrationId, row.id, row.reference),
-              payoutStatus: source === "events" ? text(row.merchantPayoutStatus, row.payoutStatus) || null : null,
-            }),
-          ),
+          settlements: ((d.data ?? []) as Record<string, unknown>[]).map((row) => toSettlement(row, source)),
           summary: { count: num(d.summary?.count), totalAmount: num(d.summary?.totalAmount) },
           days: ((d.dailyBreakdown ?? []) as Record<string, unknown>[]).map(toDay),
           total: num(d.count),

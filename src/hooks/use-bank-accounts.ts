@@ -42,6 +42,8 @@ export interface CreateBankAccountPayload {
   bankName?: string;
   label?: string;
   isDefault?: boolean;
+  /** Code from `POST /bank-accounts/otp` (only sent when BANK_ACCOUNT_OTP_ENABLED). */
+  otpCode?: string;
 }
 
 /** The API returns bank lists in a few shapes across providers — normalise them. */
@@ -134,6 +136,28 @@ export function useResolveBankAccount({
     error,
     refetch,
   };
+}
+
+/**
+ * Emails the merchant a one-time code that `POST /bank-accounts` needs before saving a new account.
+ * PLANNED ROUTE: only used when BANK_ACCOUNT_OTP_ENABLED (see src/lib/features.ts).
+ */
+export function useBankAccountOtp() {
+  const [isSending, setIsSending] = useState(false);
+  async function sendBankAccountOtp() {
+    setIsSending(true);
+    try {
+      await api.post(USER_ACCOUNT_URL + "/bank-accounts/otp");
+      toast.success("We've emailed you a code");
+      return true;
+    } catch (error) {
+      toast.error(handleAxiosError(error as AxiosError));
+      return false;
+    } finally {
+      setIsSending(false);
+    }
+  }
+  return { sendBankAccountOtp, isSending };
 }
 
 /**

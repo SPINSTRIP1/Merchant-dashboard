@@ -20,11 +20,9 @@ import {
   FREQUENCY_OPTIONS,
   RECURRENCE_OPTIONS,
   TIMEZONE_OPTIONS,
-  FEATURED_OPTIONS,
 } from "../_constants/event-modal";
 import ImagePicker from "@/components/image-picker";
-import BankAccountField, { EMPTY_BANK } from "@/components/bank-account-field";
-import { Switch } from "@/components/ui/switch";
+import { EVENT_IMAGE_SPEC, specSizeLabel, specTypesLabel } from "@/lib/image-specs";
 import { TicketRow } from "./ticket-row";
 import { TicketInputRow } from "./ticket-input-row";
 import { useImageUpload } from "../_hooks/use-image-upload";
@@ -58,7 +56,6 @@ export default function AddEventsModal({
   const files = watch("files") || [];
   const media = watch("images") || [];
   const tickets = watch("ticketTiers") || [];
-  const payoutAccounts = watch("payoutAccounts") || [];
   const placeId = watch("placeId") || "";
   const frequency = watch("frequency");
   const recurringPattern = watch("recurringPattern");
@@ -211,13 +208,26 @@ export default function AddEventsModal({
 
           <div className="space-y-3">
             <Label>Upload Event Media</Label>
-            <p className="text-xs text-muted-foreground">The first image is used as the thumbnail.</p>
+            <div className="rounded-xl border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+              <p className="font-semibold text-foreground">Image guide</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                <li>
+                  {specTypesLabel(EVENT_IMAGE_SPEC)}, up to {EVENT_IMAGE_SPEC.maxSizeInMB}MB each
+                </li>
+                <li>
+                  You&apos;ll crop each image after picking it. It&apos;s saved at {specSizeLabel(EVENT_IMAGE_SPEC)} (landscape).
+                </li>
+                <li>Phones show the middle of the image, so keep faces, names and logos centred.</li>
+                <li>The first image is the thumbnail customers see first.</li>
+              </ul>
+            </div>
             <ImagePicker
               value={files}
               onChange={(next) => handleFieldChange("files", next)}
               existing={media}
               onRemoveExisting={(index) => removeMediaImage(index, watch("id") || "")}
               max={MAX_IMAGES}
+              spec={EVENT_IMAGE_SPEC}
               error={errors.files?.message as string | undefined}
             />
           </div>
@@ -287,36 +297,6 @@ export default function AddEventsModal({
             </p>
           </div>
 
-          <div className="space-y-3 rounded-2xl border p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <Label htmlFor="event-payout-switch">Ticket payout account</Label>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Optional. Ticket sales for this event are paid into this account. Leave it off to use the bank account
-                  on your business verification.
-                </p>
-              </div>
-              <Switch
-                id="event-payout-switch"
-                checked={payoutAccounts.length > 0}
-                onCheckedChange={(on) => setValue("payoutAccounts", on ? [{ ...EMPTY_BANK }] : [])}
-              />
-            </div>
-            {payoutAccounts[0] && (
-              <BankAccountField
-                resolveWith="event"
-                idPrefix="event-payout"
-                label="Bank"
-                value={{
-                  bankCode: payoutAccounts[0].bankCode,
-                  accountNumber: payoutAccounts[0].accountNumber,
-                  accountName: payoutAccounts[0].accountName ?? "",
-                }}
-                onChange={(next) => setValue("payoutAccounts", [next])}
-              />
-            )}
-          </div>
-
           <div className="grid grid-cols-2 gap-3">
             <FormInput
               control={control}
@@ -334,15 +314,6 @@ export default function AddEventsModal({
             />
           </div>
 
-          <FormMultiSelect
-            control={control}
-            name="isFeatured"
-            label="Mark as Featured"
-            options={FEATURED_OPTIONS}
-            valueType="boolean"
-            className="lg:grid"
-            radioClassName="lg:w-full"
-          />
           <FormSelect
             label="Add to Deal"
             control={control}

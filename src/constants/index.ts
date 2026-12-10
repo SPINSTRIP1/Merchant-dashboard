@@ -1,6 +1,10 @@
 /**
  * The apps catalogue. `key` is the stable id used for on/off state, permissions and links —
  * `name` is only the display label and can change freely.
+ *
+ * Pricing is paused: every app is free until the SpinStrip business model is confirmed, so no
+ * price tags show in Apps & Tools and Billing has nothing to charge. The old monthly prices are
+ * kept commented out on each app; uncomment `amount` to bring a price back.
  */
 export const apps = [
   {
@@ -19,7 +23,7 @@ export const apps = [
     description: `Create, organise, and manage your events effortlessly. From RSVPs and reminders to 
 promotions and guest engagement, this Event Planner gives you everything you need to turn 
 ideas into fully booked experiences. `,
-    amount: 288,
+    // amount: 288, // paused, see note above `apps`
     isActive: false,
     route: "/apps-tools/event-planner",
     icon: "/icons/Eventplanner.png",
@@ -33,7 +37,7 @@ ideas into fully booked experiences. `,
     description: `Showcase your full menu offerings, including pricing, photos, and specialities, so customers know 
 exactly what to expect before visiting. Update items in real time to reduce confusion, set expectations, 
 and highlight best-sellers or promotions. `,
-    amount: 588,
+    // amount: 588, // paused, see note above `apps`
     isActive: false,
     route: "/apps-tools/menu",
     icon: "/icons/Menu.png",
@@ -55,7 +59,7 @@ and highlight best-sellers or promotions. `,
     description: `Manage stock, menu items, and product availability in real time. Update items instantly, track what’s 
 selling, and ensure your SpinStrip listing always reflects accurate information, improving customer 
 trust and reducing order issues. `,
-    amount: 588,
+    // amount: 588, // paused, see note above `apps`
     isActive: false,
     route: "/apps-tools/inventory",
     icon: "/icons/Inventory.png",
@@ -79,7 +83,7 @@ businesses. Appear in curated lists, location searches, and personalised recomme
 audience. `,
     isActive: false,
     route: "/apps-tools/places",
-    amount: 588,
+    // amount: 588, // paused, see note above `apps`
     icon: "/icons/Places.png",
   },
   //   {

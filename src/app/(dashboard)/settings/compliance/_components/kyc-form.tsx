@@ -419,6 +419,31 @@ export default function KycForm({
       )}
       <StepIndicator currentStep={step} steps={STEPS} className="mb-10" />
 
+      {/* After step 1, keep the chosen verification type in view so the merchant knows which set of
+          requirements they're filling in, with a quick way back to switch it. */}
+      {step > 1 && selectedType && (
+        <div className="-mt-4 mb-6 flex items-start justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Verifying as</p>
+            <p className="font-display font-bold text-foreground">{selectedType.title}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{selectedType.description}</p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            onClick={() => {
+              setStep(1);
+              setErrors({});
+            }}
+            disabled={isSubmitting}
+          >
+            Change
+          </Button>
+        </div>
+      )}
+
       <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
         {step === 1 && (
           <div role="radiogroup" aria-label="Business type" className="grid gap-3">

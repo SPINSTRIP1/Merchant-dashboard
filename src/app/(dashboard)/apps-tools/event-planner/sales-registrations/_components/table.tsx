@@ -23,15 +23,28 @@ import {
 
 const STATUS_OPTIONS = ["All", "COMPLETED", "PENDING", "FAILED", "REFUNDED"];
 
+/**
+ * An event's registrations. Pass `fixedStatus` to show one status only (the Refunds tab uses
+ * "REFUNDED"); the status filter is hidden then.
+ */
 export default function RegistrationTable({
   eventId,
   eventName,
+  fixedStatus,
+  title = "Ticket Sales",
+  emptyTitle = "No ticket sales yet",
+  emptyDescription = "Registrations from the public event page will appear here.",
 }: {
   eventId: string | null;
   eventName?: string;
+  fixedStatus?: string;
+  title?: string;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [statusChoice, setStatusFilter] = useState("All");
+  const statusFilter = fixedStatus ?? statusChoice;
   const [currentPage, setCurrentPage] = useState(1);
 
   const { registrations, pagination, isLoading } = useEventRegistrations({
@@ -62,7 +75,7 @@ export default function RegistrationTable({
 
   const handleExport = () =>
     exportCsv(
-      `${(eventName || "event").replace(/[^\w-]+/g, "-").toLowerCase()}-ticket-sales.csv`,
+      `${(eventName || "event").replace(/[^\w-]+/g, "-").toLowerCase()}-${fixedStatus === "REFUNDED" ? "refunds" : "ticket-sales"}.csv`,
       ["Name", "Email Address", "Ticket", "Amount (NGN)", "Status", "Date"],
       currentItems.map((item) => [
         `${item.firstName} ${item.lastName}`,
@@ -75,14 +88,15 @@ export default function RegistrationTable({
     );
 
   return (
-    <section className="mt-6">
+    <section>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="mr-2 font-display text-base font-bold text-foreground">Ticket Sales</h2>
+        <h2 className="mr-2 font-display text-base font-bold text-foreground">{title}</h2>
         <SearchBar
           placeholder="Search by name or email"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
+        {!fixedStatus && (
         <Select
           value={statusFilter}
           onValueChange={(value) => {
@@ -101,6 +115,7 @@ export default function RegistrationTable({
             ))}
           </SelectContent>
         </Select>
+        )}
         <Button variant="outline" className="ml-auto" onClick={handleExport} disabled={!currentItems.length}>
           <FileSpreadsheet /> Export Sheet
         </Button>
@@ -116,11 +131,11 @@ export default function RegistrationTable({
         ) : currentItems.length === 0 ? (
           <EmptyState
             icon={<Ticket />}
-            title="No ticket sales yet"
+            title={emptyTitle}
             description={
-              searchQuery || statusFilter !== "All"
+              searchQuery || (!fixedStatus && statusFilter !== "All")
                 ? "No registrations match your search or filter."
-                : "Registrations from the public event page will appear here."
+                : emptyDescription
             }
           />
         ) : (

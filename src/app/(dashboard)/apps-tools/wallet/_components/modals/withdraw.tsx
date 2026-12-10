@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/select";
 import { useBankAccounts } from "@/hooks/use-bank-accounts";
 import { useWalletPin, useWithdraw } from "@/hooks/use-wallet-extras";
+import PinInput, { WALLET_PIN_LENGTH, isWalletPin } from "@/components/pin-input";
+import WalletPinForm from "@/components/wallet-pin-form";
 import { formatNaira } from "@/utils";
 import { BankIcon, CheckmarkCircle01Icon, LockPasswordIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -22,8 +24,6 @@ import toast from "react-hot-toast";
 
 type Step = "amount" | "pin" | "set-pin" | "done";
 
-const isPin = (value: string) => /^\d{4,6}$/.test(value);
-const digitsOnly = (value: string, max: number) => value.replace(/\D/g, "").slice(0, max);
 
 export default function Withdrawal({
   isOpen,
@@ -37,15 +37,11 @@ export default function Withdrawal({
   const [step, setStep] = React.useState<Step>("amount");
   const [amount, setAmount] = React.useState<number | null>(null);
   const [pin, setPin] = React.useState("");
-  // Set / reset PIN form
+  // Whether the set-PIN step replaces an existing PIN ("Forgot PIN?") or creates the first one.
   const [resetting, setResetting] = React.useState(false);
-  const [otpSent, setOtpSent] = React.useState(false);
-  const [otpCode, setOtpCode] = React.useState("");
-  const [newPin, setNewPin] = React.useState("");
-  const [confirmPin, setConfirmPin] = React.useState("");
 
   const { accounts, defaultAccount, isLoading: isLoadingAccounts } = useBankAccounts();
-  const { hasPin, blocker, requestOtp, savePin } = useWalletPin();
+  const { hasPin, blocker } = useWalletPin();
   const withdraw = useWithdraw();
   const [selectedAccountId, setSelectedAccountId] = React.useState<string>("");
 
@@ -60,10 +56,6 @@ export default function Withdrawal({
 
   const openPinSetup = (reset: boolean) => {
     setResetting(reset);
-    setOtpSent(false);
-    setOtpCode("");
-    setNewPin("");
-    setConfirmPin("");
     setStep("set-pin");
   };
 
@@ -74,7 +66,7 @@ export default function Withdrawal({
   };
 
   const handleWithdraw = async () => {
-    if (!selectedAccount || !amount || !isPin(pin)) return;
+    if (!selectedAccount || !amount || !isWalletPin(pin)) return;
     try {
       await withdraw.mutateAsync({
         amount,
@@ -88,27 +80,6 @@ export default function Withdrawal({
     }
   };
 
-  const sendOtp = async () => {
-    try {
-      await requestOtp.mutateAsync();
-      setOtpSent(true);
-      toast.success("We've emailed you a code");
-    } catch (error) {
-      toast.error((error as Error).message || "Couldn't send the code");
-    }
-  };
-
-  const handleSavePin = async () => {
-    if (!isPin(newPin) || newPin !== confirmPin || !otpCode) return;
-    try {
-      await savePin.mutateAsync({ pin: newPin, otpCode, reset: resetting });
-      toast.success(resetting ? "Transaction PIN reset" : "Transaction PIN set");
-      setPin("");
-      setStep("pin");
-    } catch (error) {
-      toast.error((error as Error).message || "Couldn't save your PIN");
-    }
-  };
 
   const handleClose = useCallback(() => {
     setStep("amount");
@@ -242,19 +213,9 @@ export default function Withdrawal({
             Withdraw {amount ? formatNaira(amount) : ""} to {selectedAccount?.bankName} {selectedAccount?.accountNumber}
           </p>
 
-          <div className="my-4 w-full max-w-[260px] border-b pb-5">
-            <Input
-              autoFocus
-              type="password"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              aria-label="Transaction PIN"
-              placeholder="••••"
-              value={pin}
-              onChange={(e) => setPin(digitsOnly(e.target.value, 6))}
-              onKeyDown={(e) => e.key === "Enter" && handleWithdraw()}
-              className="h-14 text-center text-2xl font-bold tracking-[0.5em]"
-            />
+          <div className="my-4 w-full border-b pb-5">
+            <PinInput autoFocus aria-label="Transaction PIN" value={pin} onChange={setPin} />
+            <p className="mt-2 text-center text-xs text-secondary-text">Enter your {WALLET_PIN_LENGTH}-digit PIN</p>
           </div>
 
           <div className="flex w-full items-center gap-x-4 mt-3">
@@ -263,7 +224,7 @@ export default function Withdrawal({
             </Button>
             <Button
               onClick={handleWithdraw}
-              disabled={!isPin(pin) || withdraw.isPending}
+              disabled={!isWalletPin(pin) || withdraw.isPending}
               size={"lg"}
               className="w-full flex-1"
             >
@@ -288,66 +249,19 @@ export default function Withdrawal({
           <p className="text-center text-sm text-secondary-text">
             {resetting
               ? "We'll email you a code to confirm it's you."
-              : "You need a 4–6 digit PIN to approve withdrawals. We'll email you a code to confirm it's you."}
+              : `You need a ${WALLET_PIN_LENGTH}-digit PIN to approve withdrawals. We'll email you a code to confirm it's you.`}
           </p>
 
-          {!otpSent ? (
-            <Button size={"lg"} className="mt-4 w-full" onClick={sendOtp} disabled={requestOtp.isPending}>
-              {requestOtp.isPending ? "Sending…" : "Email me a code"}
-            </Button>
-          ) : (
-            <div className="mt-3 w-full space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="pin-otp">Code from your email</Label>
-                <Input
-                  id="pin-otp"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(digitsOnly(e.target.value, 8))}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="new-pin">New PIN</Label>
-                  <Input
-                    id="new-pin"
-                    type="password"
-                    inputMode="numeric"
-                    value={newPin}
-                    onChange={(e) => setNewPin(digitsOnly(e.target.value, 6))}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirm-pin">Confirm PIN</Label>
-                  <Input
-                    id="confirm-pin"
-                    type="password"
-                    inputMode="numeric"
-                    value={confirmPin}
-                    onChange={(e) => setConfirmPin(digitsOnly(e.target.value, 6))}
-                  />
-                </div>
-              </div>
-              {confirmPin && newPin !== confirmPin && <p className="text-xs text-rose-500">PINs don&apos;t match</p>}
-              <Button
-                size={"lg"}
-                className="w-full"
-                onClick={handleSavePin}
-                disabled={!otpCode || !isPin(newPin) || newPin !== confirmPin || savePin.isPending}
-              >
-                {savePin.isPending ? "Saving…" : "Save PIN"}
-              </Button>
-              <button
-                type="button"
-                onClick={sendOtp}
-                disabled={requestOtp.isPending}
-                className="text-xs text-secondary-text hover:text-primary"
-              >
-                Resend code
-              </button>
-            </div>
-          )}
+          <div className="mt-3 w-full">
+            <WalletPinForm
+              reset={resetting}
+              submitLabel={resetting ? "Reset PIN" : "Save PIN"}
+              onSaved={() => {
+                setPin("");
+                setStep("pin");
+              }}
+            />
+          </div>
           <Button
             size={"lg"}
             variant={"secondary"}

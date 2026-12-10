@@ -33,8 +33,3 @@ export const TIMEZONE_OPTIONS = [
   { label: "America/New_York (GMT-5)", value: "America/New_York" },
   { label: "America/Los_Angeles (GMT-8)", value: "America/Los_Angeles" },
 ];
-
-export const FEATURED_OPTIONS = [
-  { label: "Yes", value: "true" },
-  { label: "No", value: "false" },
-];

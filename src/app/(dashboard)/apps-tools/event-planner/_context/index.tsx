@@ -19,7 +19,6 @@ import { mergeDateTime } from "../_utils";
 import { useServerPagination } from "@/hooks/use-server-pagination";
 import { flushPendingArrayInputs } from "@/components/ui/forms/form-array-input";
 import { flushPendingTicketInputs } from "../_hooks/use-ticket-input";
-import { toPayoutAccounts } from "@/hooks/use-event-payout-account";
 
 // ============================================================================
 // Extended Context Type (for events-specific properties)
@@ -125,13 +124,10 @@ function EventsExtendedProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const { files, startTime, endTime, payoutAccounts, ...rest } = form.getValues();
-    // A payout account that's switched on must have resolved to a name before saving.
-    const payoutAccount = payoutAccounts?.[0];
-    if (payoutAccount && !payoutAccount.accountName) {
-      toast.error("Check the payout account: pick a bank and enter a 10-digit number we can verify.");
-      return;
-    }
+    // Featuring and the ticket payout account aren't set from this form, so they're never sent:
+    // an edit leaves whatever the event already has on the backend untouched.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { files, startTime, endTime, payoutAccounts, isFeatured, ...rest } = form.getValues();
     if (!rest.placeId) {
       const isFilled = await form.trigger([
         "location",
@@ -151,13 +147,6 @@ function EventsExtendedProvider({ children }: { children: React.ReactNode }) {
       startDate: mergeDateTime(rest.startDate, startTime),
       endDate: mergeDateTime(rest.endDate, endTime),
       images: undefined, // Remove images from payload as they are handled separately
-      // Send accounts when set. Switching an existing one off sends [] so the KYC bank is used
-      // again; otherwise leave the field out and the event keeps what it has.
-      payoutAccounts: payoutAccount
-        ? toPayoutAccounts([payoutAccount])
-        : form.formState.defaultValues?.payoutAccounts?.length
-          ? []
-          : undefined,
     };
 
     setLoading(true);

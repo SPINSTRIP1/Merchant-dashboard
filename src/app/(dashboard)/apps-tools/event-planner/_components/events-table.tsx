@@ -1,6 +1,7 @@
 import SearchBar from "@/components/search-bar";
 import { SHOW_SAMPLE_FEATURES } from "@/lib/features";
 import DetailsModal from "./details-modal";
+import ShareEventDialog from "./share-event-dialog";
 import AddEventsModal from "./add-events-modal";
 import { useEventsForm } from "../_context";
 import { useServerPagination } from "@/hooks/use-server-pagination";
@@ -27,6 +28,7 @@ import {
   PartyPopper,
   Pencil,
   Plus,
+  Share2,
   Star,
   X,
 } from "lucide-react";
@@ -125,6 +127,7 @@ export default function EventsTable() {
     }
   };
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+  const [sharing, setSharing] = useState<Event | null>(null);
   const [when, setWhen] = useState<string>(ALL);
   const deletedIds = useDeletedEventIds();
 
@@ -344,7 +347,8 @@ export default function EventsTable() {
                         : "No views yet"}
                     </p>
                   </div>
-                  <div className="mt-4 flex items-center gap-2 border-t pt-3">
+                  {/* Wraps on narrow cards (small laptops show three per row) so Cancel never gets clipped. */}
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
                     <Button
                       size="sm"
                       variant="outline"
@@ -362,6 +366,11 @@ export default function EventsTable() {
                     >
                       <BarChart3 /> Insights
                     </Button>
+                    {!isCancelled && (
+                      <Button size="sm" variant="outline" onClick={() => setSharing(event)}>
+                        <Share2 /> Share
+                      </Button>
+                    )}
                     {!isCancelled && (
                       <button
                         type="button"
@@ -431,6 +440,13 @@ export default function EventsTable() {
           handleStatusChange(selectedEvent?.id || "", "INACTIVE")
         }
       />
+      {sharing && (
+        <ShareEventDialog
+          event={sharing}
+          open={!!sharing}
+          onOpenChange={(open) => !open && setSharing(null)}
+        />
+      )}
     </section>
   );
 }

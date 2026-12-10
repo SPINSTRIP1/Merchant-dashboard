@@ -48,10 +48,6 @@ export const selectFilteredApps = createSelector(
     if (categoryFilter) {
       filteredApps = filteredApps.filter((app) => {
         switch (categoryFilter) {
-          case "free":
-            return !app.amount || app.amount === 0;
-          case "paid":
-            return app.amount && app.amount > 0;
           case "default":
             return app.default === true;
           case "community":
